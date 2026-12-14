@@ -11,7 +11,7 @@
 - **JSON** — `com.fasterxml.jackson.core:jackson-databind`. **Данные** — JDBC и файловая SQLite через `org.xerial:sqlite-jdbc`. Для проверки достаточно JDK, Maven и HTTP-клиента. [Драйвер SQLite JDBC](https://github.com/xerial/sqlite-jdbc#usage)
 - **Тесты** — `org.junit.jupiter:junit-jupiter`, Maven Surefire и встроенный `java.net.http.HttpClient` для сквозных проверок.
 
-Команды после добавления каркаса. Maven Shade на этапе `package` собирает JAR с зависимостями, `Main-Class` равен `ru.mephi.hackathon.friends.Main`, имя артефакта задано через `build.finalName`. В Shade нужны `ManifestResourceTransformer` для точки входа и `ServicesResourceTransformer` для регистрации JDBC-драйвера. [Исполняемый JAR в Maven](https://maven.apache.org/plugins/maven-shade-plugin/examples/executable-jar.html), [объединение регистраций сервисов](https://maven.apache.org/plugins/maven-shade-plugin/examples/resource-transformers.html#ServicesResourceTransformer)
+Maven Shade на этапе `package` собирает JAR с зависимостями, `Main-Class` равен `ru.mephi.hackathon.friends.Main`, имя артефакта задано через `build.finalName`. `ManifestResourceTransformer` задаёт точку входа, а `ServicesResourceTransformer` сохраняет регистрацию JDBC-драйвера. [Исполняемый JAR в Maven](https://maven.apache.org/plugins/maven-shade-plugin/examples/executable-jar.html), [объединение регистраций сервисов](https://maven.apache.org/plugins/maven-shade-plugin/examples/resource-transformers.html#ServicesResourceTransformer)
 
 ```sh
 mvn clean verify
@@ -38,6 +38,12 @@ README.md                                  # Дилара — инструкци
 ```
 
 HTTP-обработчики читают JSON и передают параметры сервисам. Сервисы применяют правила кейса и управляют транзакциями. Репозитории выполняют SQL с параметрами через `PreparedStatement`. Пакеты можно делать в отдельных ветках одной кодовой базы.
+
+## Как подключить свой блок
+
+Обработчик реализует `ApiHandler` и подключается в `Main` по константе из `ApiEndpoint`, например `ApiEndpoint.GET_FRIENDS` → `friendsHandler::list`. `request.currentUserId()` — ID, который сервер уже проверил по БД. Он равен `null` для открытой регистрации. `request.pathId()` — ID из пути для решения по заявке или удаления друга. `request.readJsonObject()` читает тело запроса и отдаёт `400`, если JSON некорректен или в корне нет объекта.
+
+Для успешного результата обработчик возвращает `ApiResponse.ok(...)` или `ApiResponse.noContent()`. Для ошибки выбрасывает `ApiException` с нужным значением из таблицы. Например, `new ApiException(ApiError.FORBIDDEN)` превращается в `403` с общим JSON. Если маршрут и метод найдены, а проверка пользователя пройдена там, где она нужна, каркас возвращает `501 NOT_IMPLEMENTED` для ещё не подключённого обработчика.
 
 ## REST API
 
@@ -74,11 +80,14 @@ ID пользователей и заявок — положительные ч�
 | 403 | `FORBIDDEN` | Заявку решает пользователь, которому она не адресована |
 | 404 | `USER_NOT_FOUND` | Получатель новой заявки не существует |
 | 404 | `FRIEND_REQUEST_NOT_FOUND` | Указанной заявки нет |
+| 404 | `ROUTE_NOT_FOUND` | Такого пути нет |
+| 405 | `METHOD_NOT_ALLOWED` | Метод недоступен по этому пути. Заголовок `Allow` содержит допустимые методы |
 | 409 | `LOGIN_ALREADY_EXISTS` | Логин уже занят |
 | 409 | `ALREADY_FRIENDS` | Пользователи уже друзья |
 | 409 | `OPPOSITE_REQUEST_PENDING` | Есть открытая встречная заявка |
 | 409 | `REQUEST_STATUS_CONFLICT` | Запрошено решение, противоположное уже принятому |
 | 500 | `INTERNAL_ERROR` | Неожиданная ошибка приложения. Подробности пишем в лог сервера |
+| 501 | `NOT_IMPLEMENTED` | Обработчик маршрута ещё не подключён к каркасу |
 
 ## Схема SQLite для Константина
 
@@ -88,35 +97,7 @@ ID пользователей и заявок — положительные ч�
 
 `Database.open()` включает `PRAGMA foreign_keys = ON` на каждом соединении сразу после открытия. Схему применяем при запуске до обработки HTTP-запросов. [Внешние ключи SQLite](https://www.sqlite.org/foreignkeys.html#fk_enable)
 
-```sql
-CREATE TABLE IF NOT EXISTS users (
-    id INTEGER PRIMARY KEY CHECK (id > 0),
-    login TEXT COLLATE BINARY NOT NULL UNIQUE CHECK (length(login) > 0),
-    referral_code TEXT NOT NULL UNIQUE
-        CHECK (length(referral_code) = 8 AND referral_code NOT GLOB '*[^A-Z0-9]*'),
-    inviter_id INTEGER REFERENCES users(id),
-    CHECK (inviter_id IS NULL OR inviter_id <> id)
-);
-
-CREATE TABLE IF NOT EXISTS friend_requests (
-    id INTEGER PRIMARY KEY CHECK (id > 0),
-    sender_id INTEGER NOT NULL REFERENCES users(id),
-    recipient_id INTEGER NOT NULL REFERENCES users(id),
-    status TEXT NOT NULL CHECK (status IN ('pending', 'accepted', 'rejected')),
-    CHECK (sender_id <> recipient_id)
-);
-
-CREATE UNIQUE INDEX IF NOT EXISTS friend_requests_one_pending_per_pair
-    ON friend_requests (min(sender_id, recipient_id), max(sender_id, recipient_id))
-    WHERE status = 'pending';
-
-CREATE TABLE IF NOT EXISTS friendships (
-    user_low_id INTEGER NOT NULL REFERENCES users(id),
-    user_high_id INTEGER NOT NULL REFERENCES users(id),
-    PRIMARY KEY (user_low_id, user_high_id),
-    CHECK (user_low_id < user_high_id)
-);
-```
+Эту схему приложение берёт из [файла `schema.sql`](../src/main/resources/db/schema.sql).
 
 ## Где проходят транзакции
 
