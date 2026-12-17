@@ -2,9 +2,11 @@ package ru.mephi.hackathon.friends;
 
 import com.sun.net.httpserver.HttpServer;
 import ru.mephi.hackathon.friends.db.Database;
+import ru.mephi.hackathon.friends.friends.FriendshipRepository;
 import ru.mephi.hackathon.friends.http.ApiEndpoint;
 import ru.mephi.hackathon.friends.http.ApiHandler;
 import ru.mephi.hackathon.friends.http.ApiRouter;
+import ru.mephi.hackathon.friends.requests.FriendRequestHandler;
 import ru.mephi.hackathon.friends.users.UserRepository;
 
 import java.io.IOException;
@@ -24,10 +26,20 @@ public final class Main {
         Database database = new Database(databasePath);
         database.initialize();
 
-        HttpServer server = createServer(port, database, Map.of());
+        HttpServer server = createServer(port, database);
         Runtime.getRuntime().addShutdownHook(new Thread(() -> server.stop(1), "http-shutdown"));
         server.start();
         System.out.printf("HTTP http://127.0.0.1:%d%n", server.getAddress().getPort());
+    }
+
+    static HttpServer createServer(int port, Database database) throws IOException {
+        FriendRequestHandler requests = new FriendRequestHandler(database, new UserRepository(),
+                new FriendshipRepository());
+        return createServer(port, database, Map.of(
+                ApiEndpoint.SEND_FRIEND_REQUEST, requests::send,
+                ApiEndpoint.GET_INCOMING_REQUESTS, requests::incoming,
+                ApiEndpoint.ACCEPT_FRIEND_REQUEST, requests::accept,
+                ApiEndpoint.REJECT_FRIEND_REQUEST, requests::reject));
     }
 
     static HttpServer createServer(int port, Database database, Map<ApiEndpoint, ApiHandler> handlers)
