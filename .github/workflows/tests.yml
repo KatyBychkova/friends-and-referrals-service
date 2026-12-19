@@ -1,0 +1,52 @@
+name: Тесты сервиса
+
+on:
+  push:
+    branches: [main, test/end2end-tests]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      full_scenarios:
+        description: Запустить все 13 сценариев из ТЗ
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Сборка и тесты
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Тесты и сборка JAR
+        env:
+          FULL_SCENARIOS: ${{ inputs.full_scenarios || false }}
+        run: mvn -B -ntp clean verify -DfullScenarios="$FULL_SCENARIOS"
+
+      - name: Проверка данных SQLite после перезапуска JAR
+        run: mvn -B -ntp test -Dtest=JarDemoIT
+
+      - name: Отчёты JUnit и протокол HTTP
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results
+          path: |
+            target/surefire-reports/*.xml
+            target/surefire-reports/*.txt
+            target/demo-http.md
+          retention-days: 14
+          if-no-files-found: warn
