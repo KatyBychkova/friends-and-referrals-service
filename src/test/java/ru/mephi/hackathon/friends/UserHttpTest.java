@@ -9,13 +9,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import ru.mephi.hackathon.friends.db.Database;
 
-import ru.mephi.hackathon.friends.http.ApiEndpoint;
-import ru.mephi.hackathon.friends.users.UserHandler;
-import ru.mephi.hackathon.friends.users.UserRepository;
-import ru.mephi.hackathon.friends.requests.FriendRequestHandler;
-import ru.mephi.hackathon.friends.friends.FriendshipRepository;
-
-import java.util.Map;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -118,15 +111,7 @@ class UserHttpTest {
     }
 
     private void startServer() throws Exception {
-        // Подключаем обработчики только на тестовом сервере до интеграции в Main.
-        var users = new UserHandler(database);
-        var requests = new FriendRequestHandler(database, new UserRepository(), new FriendshipRepository());
-        server = Main.createServer(0, database, Map.of(
-                ApiEndpoint.REGISTER_USER, users::register,
-                ApiEndpoint.GET_REFERRAL_CODE, users::code,
-                ApiEndpoint.GET_INVITED_USERS, users::invited,
-                ApiEndpoint.SEND_FRIEND_REQUEST, requests::send,
-                ApiEndpoint.ACCEPT_FRIEND_REQUEST, requests::accept));
+        server = Main.createServer(0, database);
         server.start();
     }
 
