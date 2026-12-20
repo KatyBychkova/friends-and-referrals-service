@@ -7,6 +7,7 @@ import ru.mephi.hackathon.friends.http.ApiEndpoint;
 import ru.mephi.hackathon.friends.http.ApiHandler;
 import ru.mephi.hackathon.friends.http.ApiRouter;
 import ru.mephi.hackathon.friends.requests.FriendRequestHandler;
+import ru.mephi.hackathon.friends.users.UserHandler;
 import ru.mephi.hackathon.friends.users.UserRepository;
 
 import java.io.IOException;
@@ -33,9 +34,13 @@ public final class Main {
     }
 
     static HttpServer createServer(int port, Database database) throws IOException {
+        UserHandler users = new UserHandler(database);
         FriendRequestHandler requests = new FriendRequestHandler(database, new UserRepository(),
                 new FriendshipRepository());
         return createServer(port, database, Map.of(
+                ApiEndpoint.REGISTER_USER, users::register,
+                ApiEndpoint.GET_REFERRAL_CODE, users::code,
+                ApiEndpoint.GET_INVITED_USERS, users::invited,
                 ApiEndpoint.SEND_FRIEND_REQUEST, requests::send,
                 ApiEndpoint.GET_INCOMING_REQUESTS, requests::incoming,
                 ApiEndpoint.ACCEPT_FRIEND_REQUEST, requests::accept,

@@ -51,7 +51,6 @@ class FullScenarioTest {
     }
 
     @Test
-    @EnabledIfSystemProperty(named = "fullScenarios", matches = "true")
     void s01_codeIsPermanent() throws Exception {
         var first = get(CODE, 1);
         assertEquals("DEMO0001", first.path("referralCode").textValue());
@@ -73,7 +72,6 @@ class FullScenarioTest {
     }
 
     @Test
-    @EnabledIfSystemProperty(named = "fullScenarios", matches = "true")
     void s03_badCodeLeavesLoginAvailable() throws Exception {
         var before = get(INVITED, 1);
         error(400, "INVALID_REFERRAL_CODE", register("user6", "ZZZZ9999"));
@@ -155,7 +153,6 @@ class FullScenarioTest {
     }
 
     @Test
-    @EnabledIfSystemProperty(named = "fullScenarios", matches = "true")
     void s10_registrationWithoutCodeAndDuplicateLogin() throws Exception {
         var user = ok(register("user6", null));
         checkUser(user);
@@ -168,7 +165,6 @@ class FullScenarioTest {
     }
 
     @Test
-    @EnabledIfSystemProperty(named = "fullScenarios", matches = "true")
     void s11_onlyInviterSeesNewUser() throws Exception {
         long id = invitedUser().get("id").longValue();
         checkInvitation(id);
