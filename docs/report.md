@@ -61,7 +61,7 @@
 - Итоги проверки — [результаты по сценариям](verification.md)
 - Запросы и ответы настоящего запуска — [протокол HTTP](demo-http.md)
 - Автоматический прогон — [GitHub Actions](https://github.com/KatyBychkova/friends-and-referrals-service/actions/workflows/tests.yml?query=branch%3Amain)
-- Показ сервиса на защите — [план выступления](defense.md)
+- Строки с результатами Maven — [вывод тестов](test-output.png)
 
 Документация есть и в архиве с исходниками. Начните с `README.md`.
 
