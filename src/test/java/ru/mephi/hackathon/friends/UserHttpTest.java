@@ -85,8 +85,7 @@ class UserHttpTest {
         var pending = sendRequest(1, 2);
         readOk(decide(2, pending.get("id").asLong(), "accept"));
         assertEquals(1, count("SELECT count(*) FROM friendships"));
-        // Обработчик удаления пока не подключён в общем сервере.
-        execute("DELETE FROM friendships");
+        assertEquals(204, send("DELETE", "/api/me/friends/2", 1, null).statusCode());
         stopServer();
         startServer();
         assertEquals(list, readOk(send("GET", INVITED, 1, null)));
@@ -144,12 +143,6 @@ class UserHttpTest {
     private static void assertError(int status, String code, HttpResponse<String> response) throws Exception {
         assertEquals(status, response.statusCode(), response.body());
         assertEquals(code, JSON.readTree(response.body()).get("error").get("code").asText());
-    }
-
-    private void execute(String sql) throws Exception {
-        try (Connection connection = database.open(); Statement statement = connection.createStatement()) {
-            statement.executeUpdate(sql);
-        }
     }
 
     private int count(String sql) throws Exception {

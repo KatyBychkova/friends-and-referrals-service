@@ -24,26 +24,30 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class JarDemoIT {
     private static final String REQUESTS = "/api/friend-requests";
+    private static final String FRIENDS = "/api/me/friends";
+    private static final String CODE = "/api/me/referral-code";
+    private static final String INVITED = "/api/me/invited-users";
     private static final Path JAR = Path.of("target", "friends-and-referrals-service.jar");
     private static final Path LOG = Path.of("target", "demo-http.md");
     private static final ObjectMapper JSON = new ObjectMapper();
     private final HttpClient client = HttpClient.newHttpClient();
-    private final StringBuilder log = new StringBuilder("# Заявки в друзья и перезапуск JAR\n\n");
+    private final StringBuilder log = new StringBuilder("# Протокол проверки HTTP и перезапуска JAR\n\n");
     @TempDir Path temp;
     private Process server;
     private String base;
     private Database db;
 
     @Test
-    void requestsSurviveProcessRestart() throws Exception {
+    void serviceScenariosAndDataSurviveProcessRestart() throws Exception {
         Files.deleteIfExists(LOG);
         assertTrue(Files.isRegularFile(JAR), "Сначала выполните mvn clean verify");
         db = new Database(temp.resolve("demo.sqlite"));
         db.initialize();
         ScenarioUsers.insert(db);
-        var users = rows("SELECT id, login, referral_code, inviter_id FROM users ORDER BY id");
-        assertEquals(5, users.size());
         start("first");
+        long invitedId = checkRegistration();
+        var users = rows("SELECT id, login, referral_code, inviter_id FROM users ORDER BY id");
+        assertEquals(7, users.size());
 
         log.append("## Проверка прав и адресата\n\n");
         error(401, "INVALID_USER_ID", get(0));
@@ -84,6 +88,8 @@ class JarDemoIT {
                 List.of("" + next, "2", "3", "accepted"),
                 List.of(pending.required("id").asText(), "4", "5", "pending")), history);
         assertEquals(List.of(List.of("2", "3")), friends());
+        assertFriends(2, 3, "user3");
+        assertFriends(3, 2, "user2");
         log.append("Перед остановкой в SQLite сохранены заявки ").append(history)
                 .append(" и дружба U2 ↔ U3.\n\n");
         stop();
@@ -97,8 +103,76 @@ class JarDemoIT {
         assertEquals(accepted, ok(action(3, next, "accept")));
         assertEquals(List.of(List.of("2", "3")), friends());
         assertEquals(history, requests());
-        log.append("Проверка пройдена. Совпали пять пользователей с кодами, три заявки и одна дружба.\n");
+        assertEquals("DEMO0001", ok(call("GET", CODE, 1, null)).required("referralCode").asText());
+        assertInvitation(invitedId);
+        assertFriends(2, 3, "user3");
+        assertFriends(3, 2, "user2");
+        log.append("После перезапуска совпали семь пользователей с кодами, приглашение, три заявки и одна дружба.\n\n");
+
+        checkRemoval(invitedId);
         Files.writeString(LOG, log);
+    }
+
+    private long checkRegistration() throws Exception {
+        log.append("## Регистрация и приглашения\n\n");
+        var code = ok(call("GET", CODE, 1, null));
+        assertEquals("DEMO0001", code.required("referralCode").asText());
+        assertEquals(code, ok(call("GET", CODE, 1, null)));
+        error(400, "INVALID_REFERRAL_CODE",
+                call("POST", "/api/users", 0, "{\"login\":\"user6\",\"referralCode\":\"ZZZZ9999\"}"));
+        assertEquals(5, rows("SELECT id FROM users").size());
+
+        var invited = ok(call("POST", "/api/users", 0, "{\"login\":\"user6\",\"referralCode\":\"DEMO0001\"}"));
+        long invitedId = invited.required("id").asLong();
+        assertEquals(1, invited.required("inviterId").asLong());
+        assertEquals(invited.required("referralCode"), ok(call("GET", CODE, invitedId, null)).required("referralCode"));
+        assertInvitation(invitedId);
+        assertEquals(0, ok(call("GET", INVITED, 2, null)).required("count").asInt());
+        assertEquals(JSON.createArrayNode(), ok(call("GET", FRIENDS, 1, null)).required("items"));
+        assertEquals(JSON.createArrayNode(), ok(call("GET", FRIENDS, invitedId, null)).required("items"));
+
+        String standalone = "{\"login\":\"user7\"}";
+        var user = ok(call("POST", "/api/users", 0, standalone));
+        assertTrue(user.required("inviterId").isNull());
+        assertTrue(user.required("referralCode").asText().matches("[A-Z0-9]{8}"));
+        error(409, "LOGIN_ALREADY_EXISTS", call("POST", "/api/users", 0, standalone));
+        return invitedId;
+    }
+
+    private void checkRemoval(long invitedId) throws Exception {
+        log.append("## Удаление друга с сохранением приглашения\n\n");
+        long requestId = ok(send(1, invitedId)).required("id").asLong();
+        var accepted = ok(action(invitedId, requestId, "accept"));
+        assertEquals("accepted", accepted.required("status").asText());
+        assertFriends(1, invitedId, "user6");
+        assertFriends(invitedId, 1, "user1");
+
+        String path = FRIENDS + "/1";
+        assertEquals(204, call("DELETE", path, invitedId, null).statusCode());
+        assertEquals(204, call("DELETE", path, invitedId, null).statusCode());
+        assertEquals(accepted, ok(action(invitedId, requestId, "accept")));
+        assertEquals(JSON.createArrayNode(), ok(call("GET", FRIENDS, 1, null)).required("items"));
+        assertEquals(JSON.createArrayNode(), ok(call("GET", FRIENDS, invitedId, null)).required("items"));
+        assertInvitation(invitedId);
+        assertEquals(List.of(List.of("2", "3")), friends());
+        log.append("Дружба U1 и U6 удалена. Приглашение U1 → U6 и другая дружба остались в SQLite.\n");
+    }
+
+    private void assertInvitation(long invitedId) throws Exception {
+        var invitations = ok(call("GET", INVITED, 1, null));
+        assertEquals(1, invitations.required("count").asInt());
+        assertContact(invitedId, "user6", invitations.required("items"));
+    }
+
+    private void assertFriends(long userId, long friendId, String login) throws Exception {
+        assertContact(friendId, login, ok(call("GET", FRIENDS, userId, null)).required("items"));
+    }
+
+    private void assertContact(long id, String login, JsonNode items) {
+        assertTrue(items.isArray());
+        assertEquals(1, items.size());
+        assertEquals(id, items.get(0).required("id").longValue());
+        assertEquals(login, items.get(0).required("login").asText());
     }
 
     private void start(String label) throws Exception {
