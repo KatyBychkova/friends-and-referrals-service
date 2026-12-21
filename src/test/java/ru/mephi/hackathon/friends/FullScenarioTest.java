@@ -6,7 +6,6 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
 import ru.mephi.hackathon.friends.db.Database;
 
@@ -58,7 +57,6 @@ class FullScenarioTest {
     }
 
     @Test
-    @EnabledIfSystemProperty(named = "fullScenarios", matches = "true")
     void s02_invitationDoesNotCreateFriendship() throws Exception {
         var user = invitedUser();
         long id = user.get("id").longValue();
@@ -99,7 +97,6 @@ class FullScenarioTest {
     }
 
     @Test
-    @EnabledIfSystemProperty(named = "fullScenarios", matches = "true")
     void s06_acceptCreatesOneMutualFriendship() throws Exception {
         var request = send(2, 3);
         decide(3, request, "accept");
@@ -136,7 +133,6 @@ class FullScenarioTest {
     }
 
     @Test
-    @EnabledIfSystemProperty(named = "fullScenarios", matches = "true")
     void s09_friendsRemainSortedAndPrivate() throws Exception {
         decide(3, send(2, 3), "accept");
         friends(2, 3);
@@ -146,7 +142,9 @@ class FullScenarioTest {
         decide(2, send(1, 2), "accept");
         friends(2, 1, 3);
         friends(4);
-        remove(2, 3);
+        remove(4, 3);
+        friends(2, 1, 3);
+        remove(3, 2);
         friends(2, 1);
         friends(3);
         friends(1, 2);
@@ -174,7 +172,6 @@ class FullScenarioTest {
     }
 
     @Test
-    @EnabledIfSystemProperty(named = "fullScenarios", matches = "true")
     void s12_deletingTwicePreservesInvitationAndOldDecision() throws Exception {
         long id = invitedUser().get("id").longValue();
         var request = send(1, id);
@@ -195,7 +192,6 @@ class FullScenarioTest {
     }
 
     @Test
-    @EnabledIfSystemProperty(named = "fullScenarios", matches = "true")
     void s13_retriesAndRestartPreserveState() throws Exception {
         var user = invitedUser();
         long id = user.get("id").longValue();

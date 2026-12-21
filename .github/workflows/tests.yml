@@ -6,11 +6,6 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      full_scenarios:
-        description: Запустить все 13 сценариев из ТЗ
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -28,13 +23,11 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '17'
           cache: maven
 
       - name: Тесты и сборка JAR
-        env:
-          FULL_SCENARIOS: ${{ inputs.full_scenarios || false }}
-        run: mvn -B -ntp clean verify -DfullScenarios="$FULL_SCENARIOS"
+        run: mvn -B -ntp clean verify
 
       - name: Проверка данных SQLite после перезапуска JAR
         run: mvn -B -ntp test -Dtest=JarDemoIT

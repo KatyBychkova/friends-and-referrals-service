@@ -1,6 +1,104 @@
-# Заявки в друзья и перезапуск JAR
+# Протокол проверки HTTP и перезапуска JAR
 
-Процесс Java 19680, адрес http://127.0.0.1:12149
+Процесс Java 26972, адрес http://127.0.0.1:37783
+
+## Регистрация и приглашения
+
+```http
+GET /api/me/referral-code
+X-User-Id: 1
+
+HTTP 200
+{"referralCode":"DEMO0001"}
+```
+
+```http
+GET /api/me/referral-code
+X-User-Id: 1
+
+HTTP 200
+{"referralCode":"DEMO0001"}
+```
+
+```http
+POST /api/users
+Content-Type: application/json
+
+{"login":"user6","referralCode":"ZZZZ9999"}
+
+HTTP 400
+{"error":{"message":"Неверный реферальный код","code":"INVALID_REFERRAL_CODE"}}
+```
+
+```http
+POST /api/users
+Content-Type: application/json
+
+{"login":"user6","referralCode":"DEMO0001"}
+
+HTTP 200
+{"id":6,"login":"user6","referralCode":"FKY2P0N5","inviterId":1}
+```
+
+```http
+GET /api/me/referral-code
+X-User-Id: 6
+
+HTTP 200
+{"referralCode":"FKY2P0N5"}
+```
+
+```http
+GET /api/me/invited-users
+X-User-Id: 1
+
+HTTP 200
+{"count":1,"items":[{"id":6,"login":"user6"}]}
+```
+
+```http
+GET /api/me/invited-users
+X-User-Id: 2
+
+HTTP 200
+{"count":0,"items":[]}
+```
+
+```http
+GET /api/me/friends
+X-User-Id: 1
+
+HTTP 200
+{"items":[]}
+```
+
+```http
+GET /api/me/friends
+X-User-Id: 6
+
+HTTP 200
+{"items":[]}
+```
+
+```http
+POST /api/users
+Content-Type: application/json
+
+{"login":"user7"}
+
+HTTP 200
+{"id":7,"login":"user7","referralCode":"WXUI14Z7","inviterId":null}
+```
+
+```http
+POST /api/users
+Content-Type: application/json
+
+{"login":"user7"}
+
+HTTP 409
+{"error":{"message":"Этот логин уже занят","code":"LOGIN_ALREADY_EXISTS"}}
+```
 
 ## Проверка прав и адресата
 
@@ -8,7 +106,7 @@
 GET /api/friend-requests/incoming
 
 HTTP 401
-{"error":{"code":"INVALID_USER_ID","message":"Укажите ID существующего пользователя в X-User-Id"}}
+{"error":{"message":"Укажите ID существующего пользователя в X-User-Id","code":"INVALID_USER_ID"}}
 ```
 
 ```http
@@ -16,7 +114,7 @@ GET /api/friend-requests/incoming
 X-User-Id: 999
 
 HTTP 401
-{"error":{"code":"INVALID_USER_ID","message":"Укажите ID существующего пользователя в X-User-Id"}}
+{"error":{"message":"Укажите ID существующего пользователя в X-User-Id","code":"INVALID_USER_ID"}}
 ```
 
 ```http
@@ -27,7 +125,7 @@ Content-Type: application/json
 {"recipientId":2}
 
 HTTP 400
-{"error":{"code":"CANNOT_FRIEND_SELF","message":"Нельзя отправить заявку самому себе"}}
+{"error":{"message":"Нельзя отправить заявку самому себе","code":"CANNOT_FRIEND_SELF"}}
 ```
 
 ```http
@@ -38,7 +136,7 @@ Content-Type: application/json
 {"recipientId":999}
 
 HTTP 404
-{"error":{"code":"USER_NOT_FOUND","message":"Пользователь не найден"}}
+{"error":{"message":"Пользователь не найден","code":"USER_NOT_FOUND"}}
 ```
 
 ## Отправка, повтор и встречная заявка
@@ -86,7 +184,7 @@ POST /api/friend-requests/1/accept
 X-User-Id: 4
 
 HTTP 403
-{"error":{"code":"FORBIDDEN","message":"У пользователя нет права выполнить это действие"}}
+{"error":{"message":"У пользователя нет права выполнить это действие","code":"FORBIDDEN"}}
 ```
 
 ```http
@@ -97,7 +195,7 @@ Content-Type: application/json
 {"recipientId":2}
 
 HTTP 409
-{"error":{"code":"OPPOSITE_REQUEST_PENDING","message":"Уже есть открытая встречная заявка"}}
+{"error":{"message":"Уже есть открытая встречная заявка","code":"OPPOSITE_REQUEST_PENDING"}}
 ```
 
 ## Отклонение, новая заявка и принятие
@@ -123,7 +221,7 @@ POST /api/friend-requests/1/accept
 X-User-Id: 3
 
 HTTP 409
-{"error":{"code":"REQUEST_STATUS_CONFLICT","message":"Решение по заявке уже принято"}}
+{"error":{"message":"Решение по заявке уже принято","code":"REQUEST_STATUS_CONFLICT"}}
 ```
 
 ```http
@@ -169,7 +267,7 @@ Content-Type: application/json
 {"recipientId":2}
 
 HTTP 409
-{"error":{"code":"ALREADY_FRIENDS","message":"Пользователи уже друзья"}}
+{"error":{"message":"Пользователи уже друзья","code":"ALREADY_FRIENDS"}}
 ```
 
 ```http
@@ -183,11 +281,27 @@ HTTP 200
 {"id":3,"senderId":4,"recipientId":5,"status":"pending"}
 ```
 
+```http
+GET /api/me/friends
+X-User-Id: 2
+
+HTTP 200
+{"items":[{"id":3,"login":"user3"}]}
+```
+
+```http
+GET /api/me/friends
+X-User-Id: 3
+
+HTTP 200
+{"items":[{"id":2,"login":"user2"}]}
+```
+
 Перед остановкой в SQLite сохранены заявки [[1, 2, 3, rejected], [2, 2, 3, accepted], [3, 4, 5, pending]] и дружба U2 ↔ U3.
 
 ## Запуск нового процесса с тем же файлом SQLite
 
-Процесс Java 13228, адрес http://127.0.0.1:12152
+Процесс Java 18276, адрес http://127.0.0.1:37788
 
 ```http
 GET /api/friend-requests/incoming
@@ -205,4 +319,123 @@ HTTP 200
 {"id":2,"senderId":2,"recipientId":3,"status":"accepted"}
 ```
 
-Проверка пройдена. Совпали пять пользователей с кодами, три заявки и одна дружба.
+```http
+GET /api/me/referral-code
+X-User-Id: 1
+
+HTTP 200
+{"referralCode":"DEMO0001"}
+```
+
+```http
+GET /api/me/invited-users
+X-User-Id: 1
+
+HTTP 200
+{"items":[{"id":6,"login":"user6"}],"count":1}
+```
+
+```http
+GET /api/me/friends
+X-User-Id: 2
+
+HTTP 200
+{"items":[{"id":3,"login":"user3"}]}
+```
+
+```http
+GET /api/me/friends
+X-User-Id: 3
+
+HTTP 200
+{"items":[{"id":2,"login":"user2"}]}
+```
+
+После перезапуска совпали семь пользователей с кодами, приглашение, три заявки и одна дружба.
+
+## Удаление друга с сохранением приглашения
+
+```http
+POST /api/friend-requests
+X-User-Id: 1
+Content-Type: application/json
+
+{"recipientId":6}
+
+HTTP 200
+{"id":4,"senderId":1,"recipientId":6,"status":"pending"}
+```
+
+```http
+POST /api/friend-requests/4/accept
+X-User-Id: 6
+
+HTTP 200
+{"id":4,"senderId":1,"recipientId":6,"status":"accepted"}
+```
+
+```http
+GET /api/me/friends
+X-User-Id: 1
+
+HTTP 200
+{"items":[{"id":6,"login":"user6"}]}
+```
+
+```http
+GET /api/me/friends
+X-User-Id: 6
+
+HTTP 200
+{"items":[{"id":1,"login":"user1"}]}
+```
+
+```http
+DELETE /api/me/friends/1
+X-User-Id: 6
+
+HTTP 204
+
+```
+
+```http
+DELETE /api/me/friends/1
+X-User-Id: 6
+
+HTTP 204
+
+```
+
+```http
+POST /api/friend-requests/4/accept
+X-User-Id: 6
+
+HTTP 200
+{"id":4,"senderId":1,"recipientId":6,"status":"accepted"}
+```
+
+```http
+GET /api/me/friends
+X-User-Id: 1
+
+HTTP 200
+{"items":[]}
+```
+
+```http
+GET /api/me/friends
+X-User-Id: 6
+
+HTTP 200
+{"items":[]}
+```
+
+```http
+GET /api/me/invited-users
+X-User-Id: 1
+
+HTTP 200
+{"items":[{"id":6,"login":"user6"}],"count":1}
+```
+
+Дружба U1 и U6 удалена. Приглашение U1 → U6 и другая дружба остались в SQLite.

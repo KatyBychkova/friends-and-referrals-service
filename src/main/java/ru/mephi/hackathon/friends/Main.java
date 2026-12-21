@@ -2,6 +2,7 @@ package ru.mephi.hackathon.friends;
 
 import com.sun.net.httpserver.HttpServer;
 import ru.mephi.hackathon.friends.db.Database;
+import ru.mephi.hackathon.friends.friends.FriendshipHandler;
 import ru.mephi.hackathon.friends.friends.FriendshipRepository;
 import ru.mephi.hackathon.friends.http.ApiEndpoint;
 import ru.mephi.hackathon.friends.http.ApiHandler;
@@ -35,8 +36,9 @@ public final class Main {
 
     static HttpServer createServer(int port, Database database) throws IOException {
         UserHandler users = new UserHandler(database);
-        FriendRequestHandler requests = new FriendRequestHandler(database, new UserRepository(),
-                new FriendshipRepository());
+        FriendshipRepository friendshipRepository = new FriendshipRepository();
+        FriendRequestHandler requests = new FriendRequestHandler(database, new UserRepository(), friendshipRepository);
+        FriendshipHandler friends = new FriendshipHandler(database, friendshipRepository);
         return createServer(port, database, Map.of(
                 ApiEndpoint.REGISTER_USER, users::register,
                 ApiEndpoint.GET_REFERRAL_CODE, users::code,
@@ -44,7 +46,9 @@ public final class Main {
                 ApiEndpoint.SEND_FRIEND_REQUEST, requests::send,
                 ApiEndpoint.GET_INCOMING_REQUESTS, requests::incoming,
                 ApiEndpoint.ACCEPT_FRIEND_REQUEST, requests::accept,
-                ApiEndpoint.REJECT_FRIEND_REQUEST, requests::reject));
+                ApiEndpoint.REJECT_FRIEND_REQUEST, requests::reject,
+                ApiEndpoint.GET_FRIENDS, friends::list,
+                ApiEndpoint.DELETE_FRIEND, friends::remove));
     }
 
     static HttpServer createServer(int port, Database database, Map<ApiEndpoint, ApiHandler> handlers)
